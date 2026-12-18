@@ -116,6 +116,7 @@
     const baseGeometry = createCuppedGeometry(6.2, 7.8);
 
     const PETAL_COUNT = 48;
+    let activeCount = PETAL_COUNT;
     const petals = [];
 
     // Viewport calculations helper
@@ -176,14 +177,16 @@
       group.add(mesh);
     }
 
-    /**
-     * Update animation frame
-     */
+    function reduceInvitationCount() {
+      activeCount = 30;
+      petals.forEach(({ mesh }, index) => { mesh.visible = index < activeCount; });
+    }
+
     function update(dt, elapsedTime) {
       const b = bounds;
       const t = elapsedTime;
 
-      for (let i = 0; i < PETAL_COUNT; i++) {
+      for (let i = 0; i < activeCount; i++) {
         const p = petals[i];
 
         // Downward motion
@@ -220,6 +223,7 @@
 
     return {
       group: group,
+      reduceInvitationCount,
       update: update,
       handleResize: handleResize
     };

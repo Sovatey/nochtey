@@ -7,6 +7,7 @@
 
   // 1. Container, Scene & Camera Setup
   const container = document.getElementById('canvas-container');
+  const cover = document.getElementById('wedding-cover');
   const scene = new THREE.Scene();
 
   const initialWidth = container.clientWidth || window.innerWidth;
@@ -52,38 +53,39 @@
   // 4. Animation Loop
   const clock = new THREE.Clock();
   let lastTime = 0;
+  let frameId;
+  let petalsOnly = false;
 
   function animate() {
-    requestAnimationFrame(animate);
+    if (cover.hidden && !petalsOnly) return;
+
+    frameId = requestAnimationFrame(animate);
 
     const elapsedTime = clock.getElapsedTime();
     const dt = Math.min(elapsedTime - lastTime, 0.05) || 0.016;
     lastTime = elapsedTime;
 
-    // Timeline calculation for heart ribbon reveal
-    let morphProgress = 1.0;
-    if (elapsedTime < CONFIG.TIMELINE.HEART_FORM_END) {
-      morphProgress = elapsedTime / CONFIG.TIMELINE.HEART_FORM_END;
-    } else {
-      morphProgress = 1.0;
+    if (!petalsOnly) {
+      const morphProgress = Math.min(elapsedTime / CONFIG.TIMELINE.HEART_FORM_END, 1);
+      heart.update(elapsedTime, morphProgress);
+      calligraphy.update(elapsedTime);
+
+      // Autonomous gentle 3D scene sway for organic depth
+      heart.mesh.rotation.y = Math.sin(elapsedTime * 0.08) * 0.09;
+      heart.mesh.rotation.x = Math.cos(elapsedTime * 0.06) * 0.038;
     }
 
-    // Update Components
-    heart.update(elapsedTime, morphProgress);
-    calligraphy.update(elapsedTime);
     if (rosePetals) {
       rosePetals.update(dt, elapsedTime);
     }
-
-    // Autonomous gentle 3D scene sway for organic depth
-    heart.mesh.rotation.y = Math.sin(elapsedTime * 0.08) * 0.09;
-    heart.mesh.rotation.x = Math.cos(elapsedTime * 0.06) * 0.038;
 
     renderer.render(scene, camera);
   }
 
   // 5. Responsive Resize & Orientation Handler
   function handleResize() {
+    if (cover.hidden && !petalsOnly) return;
+
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
@@ -112,84 +114,18 @@
     setTimeout(handleResize, 120);
   });
 
-  // 6. Name Box Interactive Text Controller
-  const nameBox = document.getElementById('wedding-name-box');
-  const nameInput = document.getElementById('name-box-input');
-
-  if (nameBox && nameInput) {
-    const DEFAULT_NAME = 'ភ្ញៀវកិត្តិយស';
-
-    function autoFitFont() {
-      const text = nameInput.textContent.trim();
-      if (!text) {
-        nameInput.style.fontSize = '';
-        return;
-      }
-      const isMobile = window.innerWidth <= 480;
-      let size = isMobile ? 12.8 : 13.0;
-      nameInput.style.fontSize = size + 'px';
-      while (nameInput.scrollWidth > nameInput.clientWidth && size > 10) {
-        size -= 0.5;
-        nameInput.style.fontSize = size + 'px';
-      }
-    }
-
-    // Support optional personalized invitation via URL ?name=... or ?to=...
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlName = urlParams.get('name') || urlParams.get('to');
-      if (urlName) {
-        nameInput.textContent = urlName.trim();
-      }
-      autoFitFont();
-    } catch (e) {}
-
-    window.addEventListener('resize', autoFitFont);
-  }
-
-  // 7. E-Invitation Video Controller
-  const openBtn = document.getElementById('open-invitation-btn');
-  const overlay = document.getElementById('invitation-overlay');
-  const video = document.getElementById('invitation-video');
-
-  if (openBtn && overlay && video) {
-    function openInvitation() {
-      overlay.classList.add('active');
-      try {
-        video.currentTime = 0;
-        const playPromise = video.play();
-        if (playPromise !== undefined) {
-          playPromise.catch(err => {
-            console.warn('Video play warning:', err);
-            video.muted = true;
-            video.play();
-          });
-        }
-      } catch (err) {
-        console.warn('Video play error:', err);
-      }
-    }
-
-    // Keep water waving and vines swinging continuously when video reaches the end
-    video.addEventListener('timeupdate', () => {
-      if (video.duration && video.currentTime >= video.duration - 0.3) {
-        // Seamlessly loop back into the ambient waving water & swaying vines cycle
-        video.currentTime = 9.95;
-      }
-    });
-
-    video.addEventListener('ended', () => {
-      video.currentTime = 9.95;
-      try {
-        video.play();
-      } catch (e) {}
-    });
-
-    openBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      openInvitation();
-    });
-  }
+  // Reuse the cover canvas after playback, without the heart or its lettering.
+  const reveal = document.getElementById('invitation-reveal');
+  reveal.addEventListener('invitation-revealed', () => {
+    if (!rosePetals) return;
+    cancelAnimationFrame(frameId);
+    petalsOnly = true;
+    rosePetals.reduceInvitationCount();
+    heart.mesh.visible = false;
+    reveal.prepend(renderer.domElement);
+    handleResize();
+    animate();
+  }, { once: true });
 
   // Start Animation
   animate();
